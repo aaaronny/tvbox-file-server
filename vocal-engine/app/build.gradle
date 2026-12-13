@@ -1,0 +1,4 @@
+plugins { id 'com.android.application' }
+android { namespace 'it.aaaronny.vocalengine'; compileSdk 34
+ defaultConfig { applicationId 'it.aaaronny.vocalengine'; minSdk 26; targetSdk 28; versionCode 1; versionName '1.0' }
+}
