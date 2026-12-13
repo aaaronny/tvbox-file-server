@@ -1,0 +1,23 @@
+package it.aaaronny.tvboxserver;
+
+import android.app.*; import android.content.*; import android.os.*; import java.io.*; import java.net.*; import java.nio.charset.StandardCharsets; import java.util.*;
+
+public class ServerService extends Service {
+    public static volatile boolean running=false; HttpServer server;
+    public IBinder onBind(Intent i){return null;}
+    public int onStartCommand(Intent i,int f,int id){ if(!running)try{start();}catch(Exception e){} return START_STICKY; }
+    void start() throws Exception {server=new HttpServer(8080);server.start();running=true; notifyUser();}
+    void notifyUser(){NotificationManager n=(NotificationManager)getSystemService(NOTIFICATION_SERVICE); if(Build.VERSION.SDK_INT>=26)n.createNotificationChannel(new NotificationChannel("server","TV Box Server",NotificationManager.IMPORTANCE_LOW)); Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"server"):new Notification.Builder(this); b.setContentTitle("TV Box Server").setContentText("Server attivo sulla porta 8080").setSmallIcon(android.R.drawable.stat_sys_upload); startForeground(12,b.build());}
+    public void onDestroy(){running=false;if(server!=null)server.stop();stopForeground(true);super.onDestroy();}
+    static String ip(Context c){try{for(Enumeration<NetworkInterface> e=NetworkInterface.getNetworkInterfaces();e.hasMoreElements();){for(InterfaceAddress a:e.nextElement().getInterfaceAddresses()){InetAddress x=a.getAddress();if(!x.isLoopbackAddress()&&x instanceof Inet4Address)return x.getHostAddress();}}}catch(Exception ignored){}return "127.0.0.1";}
+    class HttpServer extends Thread { final int port; volatile boolean live=true; ServerSocket socket; HttpServer(int p){port=p;}
+        public void run(){try{socket=new ServerSocket(port);while(live){final Socket s=socket.accept();new Thread(()->handle(s)).start();}}catch(Exception ignored){}}
+        void handle(Socket s){try{BufferedReader r=new BufferedReader(new InputStreamReader(s.getInputStream()));String first=r.readLine();if(first==null)return;String[] p=first.split(" ");String path=URLDecoder.decode(p[1],"UTF-8");String line;while((line=r.readLine())!=null&&!line.isEmpty()){} if(path.equals("/")||path.equals("/index.html")){send(s,200,"text/html",page());}else if(path.startsWith("/api/list")){String q=path.contains("path=")?path.substring(path.indexOf("path=")+5):"/storage";send(s,200,"application/json",list(q));}else send(s,404,"text/plain","Not found");}catch(Exception ignored){}finally{try{s.close();}catch(Exception ignored){}}}
+        String page(){return "<!doctype html><meta name='viewport' content='width=device-width'><title>TV Box Server</title><style>body{background:#07111f;color:#eee;font:16px sans-serif;margin:0}header{padding:24px 6%;background:#10233b}main{padding:24px 6%}button{background:#1976d2;color:white;border:0;padding:12px 18px;border-radius:6px}table{width:100%;margin-top:20px;border-collapse:collapse}td,th{padding:14px;border-bottom:1px solid #26384d;text-align:left}a{color:#7dc4ff}</style><header><h1>TV Box Server</h1><span>● SERVER ATTIVO • " + ip(ServerService.this) + ":8080</span></header><main><button onclick='load("/storage")'>Aggiorna</button><div id='out'></div></main><script>async function load(p){let x=await fetch('/api/list?path='+encodeURIComponent(p));let a=await x.json();out.innerHTML='<h2>'+p+'</h2><table><tr><th>Nome</th><th>Tipo</th><th>Dimensione</th></tr>'+a.map(v=>'<tr><td>📁 '+v.name+'</td><td>'+v.type+'</td><td>'+v.size+'</td></tr>').join('')+'</table>'}load('/storage')</script>";}
+        String list(String raw){File f=safe(raw);StringBuilder b=new StringBuilder("[");File[] fs=f!=null?f.listFiles():null;if(fs!=null)for(int i=0;i<fs.length;i++){if(i>0)b.append(',');File x=fs[i];b.append("{\"name\":\"").append(esc(x.getName())).append("\",\"type\":\"").append(x.isDirectory()?"Cartella":"File").append("\",\"size\":\"").append(x.isDirectory()?"—":x.length()).append("\"}");}return b.append(']').toString();}
+        File safe(String p){try{File f=new File(p);String q=f.getCanonicalPath();if(q.startsWith("/storage/")||q.equals("/storage"))return f; }catch(Exception ignored){}return new File("/storage");}
+        String esc(String s){return s.replace("\\","\\\\").replace("\"","\\\"");}
+        void send(Socket s,int code,String type,String body)throws IOException{byte[] d=body.getBytes(StandardCharsets.UTF_8);OutputStream o=s.getOutputStream();String h="HTTP/1.1 "+code+" OK\r\nContent-Type: "+type+"; charset=utf-8\r\nContent-Length: "+d.length+"\r\nConnection: close\r\n\r\n";o.write(h.getBytes(StandardCharsets.US_ASCII));o.write(d);o.flush();}
+        void stop(){live=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}}
+    }
+}
