@@ -1,0 +1,4 @@
+plugins { id 'com.android.application' }
+android { namespace 'it.aaaronny.tvboxhome'; compileSdk 34
+ defaultConfig { applicationId 'it.aaaronny.tvboxhome'; minSdk 26; targetSdk 28; versionCode 1; versionName '1.0' }
+}
