@@ -8,7 +8,7 @@ public class ServerService extends Service {
     public int onStartCommand(Intent i,int f,int id){ if(!running)try{start();}catch(Exception e){} return START_STICKY; }
     void start() throws Exception {server=new HttpServer(8080);server.start();running=true; notifyUser();}
     void notifyUser(){NotificationManager n=(NotificationManager)getSystemService(NOTIFICATION_SERVICE); if(Build.VERSION.SDK_INT>=26)n.createNotificationChannel(new NotificationChannel("server","TV Box Server",NotificationManager.IMPORTANCE_LOW)); Notification.Builder b=Build.VERSION.SDK_INT>=26?new Notification.Builder(this,"server"):new Notification.Builder(this); b.setContentTitle("TV Box Server").setContentText("Server attivo sulla porta 8080").setSmallIcon(android.R.drawable.stat_sys_upload); startForeground(12,b.build());}
-    public void onDestroy(){running=false;if(server!=null)server.stop();stopForeground(true);super.onDestroy();}
+    public void onDestroy(){running=false;if(server!=null)server.shutdownServer();stopForeground(true);super.onDestroy();}
     static String ip(Context c){try{for(Enumeration<NetworkInterface> e=NetworkInterface.getNetworkInterfaces();e.hasMoreElements();){for(InterfaceAddress a:e.nextElement().getInterfaceAddresses()){InetAddress x=a.getAddress();if(!x.isLoopbackAddress()&&x instanceof Inet4Address)return x.getHostAddress();}}}catch(Exception ignored){}return "127.0.0.1";}
     class HttpServer extends Thread { final int port; volatile boolean live=true; ServerSocket socket; HttpServer(int p){port=p;}
         public void run(){try{socket=new ServerSocket(port);while(live){final Socket s=socket.accept();new Thread(()->handle(s)).start();}}catch(Exception ignored){}}
@@ -18,6 +18,6 @@ public class ServerService extends Service {
         File safe(String p){try{File f=new File(p);String q=f.getCanonicalPath();if(q.startsWith("/storage/")||q.equals("/storage"))return f; }catch(Exception ignored){}return new File("/storage");}
         String esc(String s){return s.replace("\\","\\\\").replace("\"","\\\"");}
         void send(Socket s,int code,String type,String body)throws IOException{byte[] d=body.getBytes(StandardCharsets.UTF_8);OutputStream o=s.getOutputStream();String h="HTTP/1.1 "+code+" OK\r\nContent-Type: "+type+"; charset=utf-8\r\nContent-Length: "+d.length+"\r\nConnection: close\r\n\r\n";o.write(h.getBytes(StandardCharsets.US_ASCII));o.write(d);o.flush();}
-        void stop(){live=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}}
+        void shutdownServer(){live=false;try{if(socket!=null)socket.close();}catch(Exception ignored){}}
     }
 }
